@@ -1,6 +1,7 @@
-import { type CSSProperties, forwardRef, useCallback, useEffect, useId, useRef, useState } from "react"
+import { type CSSProperties, forwardRef, useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { ShaderDisplacementGenerator, fragmentShaders } from "./shader-utils"
 import { displacementMap, polarDisplacementMap, prominentDisplacementMap } from "./utils"
+import { ParticleSystem, LiquidGlassParticleOptions, defaultParticleOptions } from "./particle-system"
 
 // Generate shader-based displacement map using shaderUtils
 const generateShaderDisplacementMap = (width: number, height: number): string => {
@@ -149,6 +150,18 @@ const GlassContainer = forwardRef<
     glassSize?: { width: number; height: number }
     onClick?: () => void
     mode?: "standard" | "polar" | "prominent" | "shader"
+    // Accessibility props
+    accessible?: boolean
+    highContrast?: boolean
+    ariaLabel?: string
+    ariaRole?: string
+    tabIndex?: number
+    onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>
+    onKeyUp?: React.KeyboardEventHandler<HTMLDivElement>
+    onFocus?: React.FocusEventHandler<HTMLDivElement>
+    onBlur?: React.FocusEventHandler<HTMLDivElement>
+    // Test ID
+    'data-testid'?: string
   }>
 >(
   (
@@ -171,30 +184,118 @@ const GlassContainer = forwardRef<
       glassSize = { width: 270, height: 69 },
       onClick,
       mode = "standard",
+      // Accessibility props
+      accessible = true,
+      highContrast = false,
+      ariaLabel = 'Liquid glass container',
+      ariaRole = 'button',
+      tabIndex = 0,
+      onKeyDown,
+      onKeyUp,
+      onFocus,
+      onBlur,
+      // Test ID
+      'data-testid': dataTestId,
     },
     ref,
   ) => {
     const filterId = useId()
     const [shaderMapUrl, setShaderMapUrl] = useState<string>("")
+    const [browserSupport, setBrowserSupport] = useState({
+      displacement: true,
+      backdropFilter: true,
+      isSafari: false,
+      isFirefox: false,
+      isChrome: false,
+      supportLevel: 'high' as 'high' | 'medium' | 'low'
+    })
 
-    const isFirefox = navigator.userAgent.toLowerCase().includes("firefox")
+    // Browser detection and feature support check
+    useEffect(() => {
+      const userAgent = navigator.userAgent.toLowerCase()
+      const isSafari = userAgent.includes("safari") && !userAgent.includes("chrome")
+      const isFirefox = userAgent.includes("firefox")
+      const isChrome = userAgent.includes("chrome")
+      
+      // Feature detection
+      const supportsBackdropFilter = typeof CSS !== 'undefined' && 'backdropFilter' in document.body.style && document.body.style.backdropFilter !== undefined
+      
+      // Safari and Firefox have limited displacement filter support
+      const supportsDisplacement = !(isSafari || isFirefox)
+      
+      // Determine support level
+      let supportLevel: 'high' | 'medium' | 'low' = 'high'
+      if (!supportsDisplacement) {
+        supportLevel = 'medium'
+      }
+      if (!supportsBackdropFilter) {
+        supportLevel = 'low'
+      }
+      
+      setBrowserSupport({
+        displacement: supportsDisplacement,
+        backdropFilter: supportsBackdropFilter,
+        isSafari,
+        isFirefox,
+        isChrome,
+        supportLevel
+      })
+    }, [])
 
     // Generate shader displacement map when in shader mode
     useEffect(() => {
-      if (mode === "shader") {
+      if (mode === "shader" && browserSupport.displacement) {
         const url = generateShaderDisplacementMap(glassSize.width, glassSize.height)
         setShaderMapUrl(url)
       }
-    }, [mode, glassSize.width, glassSize.height])
+    }, [mode, glassSize.width, glassSize.height, browserSupport.displacement])
 
+    // Create backdrop style with appropriate fallback
     const backdropStyle = {
-      filter: isFirefox ? null : `url(#${filterId})`,
-      backdropFilter: `blur(${(overLight ? 12 : 4) + blurAmount * 32}px) saturate(${saturation}%)`,
+      // Use displacement filter only if supported
+      filter: browserSupport.displacement ? `url(#${filterId})` : null,
+      // Use backdrop filter if supported, otherwise use solid background as fallback
+      backdropFilter: browserSupport.backdropFilter 
+        ? `blur(${(overLight ? 12 : 4) + blurAmount * 32}px) saturate(${saturation}%)` 
+        : undefined,
+      // Fallback for browsers that don't support backdropFilter
+      background: browserSupport.backdropFilter 
+        ? undefined 
+        : `rgba(255, 255, 255, ${overLight ? 0.1 : 0.05})`,
     }
 
     return (
-      <div ref={ref} className={`relative ${className} ${active ? "active" : ""} ${Boolean(onClick) ? "cursor-pointer" : ""}`} style={style} onClick={onClick}>
-        <GlassFilter mode={mode} id={filterId} displacementScale={displacementScale} aberrationIntensity={aberrationIntensity} width={glassSize.width} height={glassSize.height} shaderMapUrl={shaderMapUrl} />
+      <div 
+        ref={ref} 
+        className={`relative ${className} ${active ? "active" : ""} ${Boolean(onClick) ? "cursor-pointer" : ""}`} 
+        style={style} 
+        onClick={onClick}
+        // Accessibility attributes
+        role={accessible ? ariaRole : undefined}
+        aria-label={accessible ? ariaLabel : undefined}
+        tabIndex={accessible ? tabIndex : undefined}
+        // Keyboard event handlers
+        onKeyDown={accessible ? onKeyDown : undefined}
+        onKeyUp={accessible ? onKeyUp : undefined}
+        onFocus={accessible ? onFocus : undefined}
+        onBlur={accessible ? onBlur : undefined}
+        // Test ID
+        data-testid={dataTestId}
+        // Browser support data attribute for testing
+        data-browser-support={browserSupport.supportLevel}
+      >
+        {/* Only render GlassFilter if displacement is supported */}
+        {browserSupport.displacement && (
+          <GlassFilter 
+            mode={browserSupport.supportLevel === 'high' ? mode : 'standard'} 
+            id={filterId} 
+            displacementScale={displacementScale} 
+            aberrationIntensity={aberrationIntensity} 
+            width={glassSize.width} 
+            height={glassSize.height} 
+            shaderMapUrl={shaderMapUrl} 
+          />
+        )}
 
         <div
           className="glass"
@@ -208,6 +309,14 @@ const GlassContainer = forwardRef<
             overflow: "hidden",
             transition: "all 0.2s ease-in-out",
             boxShadow: overLight ? "0px 16px 70px rgba(0, 0, 0, 0.75)" : "0px 12px 40px rgba(0, 0, 0, 0.25)",
+            // High contrast mode styles
+            ...(highContrast && accessible && {
+              boxShadow: overLight ? "0px 0px 0px 2px #fff, 0px 16px 70px rgba(0, 0, 0, 0.75)" : "0px 0px 0px 2px #fff, 0px 12px 40px rgba(0, 0, 0, 0.25)",
+            }),
+            // Low support fallback styles
+            ...(browserSupport.supportLevel === 'low' && {
+              background: `rgba(255, 255, 255, ${overLight ? 0.15 : 0.08})`,
+            }),
           }}
           onMouseEnter={onMouseEnter}
           onMouseLeave={onMouseLeave}
@@ -246,6 +355,44 @@ const GlassContainer = forwardRef<
 
 GlassContainer.displayName = "GlassContainer"
 
+// Performance mode types
+export type PerformanceMode = 'auto' | 'low' | 'medium' | 'high'
+
+// Responsive breakpoints interface
+interface ResponsiveBreakpoints {
+  sm?: number // Small devices (phones)
+  md?: number // Medium devices (tablets)
+  lg?: number // Large devices (desktops)
+  xl?: number // Extra large devices
+}
+
+// Theme interface
+interface LiquidGlassTheme {
+  displacementScale?: number
+  blurAmount?: number
+  saturation?: number
+  aberrationIntensity?: number
+  elasticity?: number
+  cornerRadius?: number
+  overLight?: boolean
+  mode?: "standard" | "polar" | "prominent" | "shader"
+  particles?: LiquidGlassParticleOptions
+}
+
+// Theme mode type
+export type ThemeMode = 'light' | 'dark' | 'system'
+
+// Animation interface
+interface LiquidGlassAnimation {
+  name?: string
+  duration?: number
+  easing?: string
+  delay?: number
+  iterations?: number
+  direction?: 'normal' | 'reverse' | 'alternate' | 'alternate-reverse'
+  fillMode?: 'none' | 'forwards' | 'backwards' | 'both'
+}
+
 interface LiquidGlassProps {
   children: React.ReactNode
   displacementScale?: number
@@ -263,6 +410,769 @@ interface LiquidGlassProps {
   overLight?: boolean
   mode?: "standard" | "polar" | "prominent" | "shader"
   onClick?: () => void
+  // Performance optimization props
+  performanceMode?: PerformanceMode
+  performanceThreshold?: number
+  // Responsive props
+  responsive?: boolean
+  breakpoints?: ResponsiveBreakpoints
+  // Accessibility props
+  accessible?: boolean
+  highContrast?: boolean
+  ariaLabel?: string
+  ariaRole?: string
+  tabIndex?: number
+  // Theme props
+  theme?: string | LiquidGlassTheme
+  themeMode?: ThemeMode
+  // Animation props
+  animation?: string | LiquidGlassAnimation
+  animateOnMount?: boolean
+  animateOnHover?: boolean
+  animateOnClick?: boolean
+  // Particle system props
+  particles?: boolean | LiquidGlassParticleOptions
+  // Test ID
+  'data-testid'?: string
+}
+
+// Enhanced Performance detector utility with device capability detection
+class PerformanceDetector {
+  private fpsHistory: number[] = []
+  private frameCount = 0
+  private lastTime = typeof performance !== 'undefined' ? performance.now() : 0
+  private isRunning = false
+  private deviceInfo: {
+    memory?: number
+    cpuCores?: number
+    isMobile?: boolean
+    isLowEndDevice?: boolean
+  } = {}
+
+  constructor() {
+    this.detectDeviceCapabilities()
+  }
+
+  private detectDeviceCapabilities(): void {
+    if (typeof navigator !== 'undefined') {
+      // Detect memory (in GB)
+      if ('deviceMemory' in navigator) {
+        this.deviceInfo.memory = (navigator as any).deviceMemory
+      }
+
+      // Detect CPU cores
+      if ('hardwareConcurrency' in navigator) {
+        this.deviceInfo.cpuCores = navigator.hardwareConcurrency
+      }
+
+      // Detect mobile device
+      if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)) {
+        this.deviceInfo.isMobile = true
+      }
+
+      // Determine if it's a low-end device
+      this.deviceInfo.isLowEndDevice = this.isLowEndDevice()
+    }
+  }
+
+  private isLowEndDevice(): boolean {
+    // Low-end device definition: < 2GB RAM or < 2 CPU cores or mobile with limited capabilities
+    return !!(this.deviceInfo.memory && this.deviceInfo.memory < 2) ||
+           !!(this.deviceInfo.cpuCores && this.deviceInfo.cpuCores < 2) ||
+           !!(this.deviceInfo.isMobile && !this.deviceInfo.memory)
+  }
+
+  start(): void {
+    if (!this.isRunning && typeof performance !== 'undefined') {
+      this.isRunning = true
+      this.lastTime = performance.now()
+      this.fpsHistory = []
+      this.tick()
+    }
+  }
+
+  stop(): void {
+    this.isRunning = false
+  }
+
+  private tick(): void {
+    if (!this.isRunning || typeof performance === 'undefined') return
+
+    const now = performance.now()
+    const delta = now - this.lastTime
+    const fps = 1000 / delta
+
+    this.fpsHistory.push(fps)
+    if (this.fpsHistory.length > 60) {
+      this.fpsHistory.shift()
+    }
+
+    this.lastTime = now
+    requestAnimationFrame(() => this.tick())
+  }
+
+  getAverageFPS(): number {
+    if (this.fpsHistory.length === 0) return 60
+    return this.fpsHistory.reduce((sum, fps) => sum + fps, 0) / this.fpsHistory.length
+  }
+
+  getPerformanceLevel(): 'low' | 'medium' | 'high' {
+    // Use device info as initial indicator
+    if (this.deviceInfo.isLowEndDevice) {
+      return 'low'
+    }
+
+    // Use FPS as dynamic indicator
+    const avgFPS = this.getAverageFPS()
+    if (avgFPS < 25) return 'low'
+    if (avgFPS < 45) return 'medium'
+    return 'high'
+  }
+
+  getDeviceInfo() {
+    return this.deviceInfo
+  }
+
+  // Get recommended performance settings based on both device capabilities and current FPS
+  getRecommendedSettings(baseParams: any) {
+    const performanceLevel = this.getPerformanceLevel()
+    const settings = getPerformanceAdjustedParams(performanceLevel, baseParams)
+    
+    // Additional optimizations for low-end devices
+    if (this.deviceInfo.isLowEndDevice) {
+      return {
+        ...settings,
+        // Further reduce effects for very low-end devices
+        displacementScale: settings.displacementScale * 0.8,
+        blurAmount: settings.blurAmount * 0.8,
+        // Disable expensive features
+        animationEnabled: false,
+      }
+    }
+    
+    return settings
+  }
+}
+
+// Enhanced performance-based parameter adjustments
+const getPerformanceAdjustedParams = (performanceLevel: 'low' | 'medium' | 'high', baseParams: any) => {
+  switch (performanceLevel) {
+    case 'low':
+      return {
+        displacementScale: Math.max(20, baseParams.displacementScale * 0.4), // Minimum 20 for basic effect
+        blurAmount: Math.max(0.02, baseParams.blurAmount * 0.4), // Minimum 0.02 for basic blur
+        aberrationIntensity: Math.max(0.5, baseParams.aberrationIntensity * 0.4), // Minimum 0.5 for basic aberration
+        elasticity: Math.max(0.05, baseParams.elasticity * 0.4), // Minimum 0.05 for basic elasticity
+        mode: 'standard' as const, // Force standard mode for better performance
+        // Additional low-performance optimizations
+        animationQuality: 'low',
+        renderDistance: 'near',
+        effectsEnabled: false,
+      }
+    case 'medium':
+      return {
+        displacementScale: baseParams.displacementScale * 0.7,
+        blurAmount: baseParams.blurAmount * 0.7,
+        aberrationIntensity: baseParams.aberrationIntensity * 0.7,
+        elasticity: baseParams.elasticity * 0.7,
+        mode: baseParams.mode === 'shader' ? 'standard' : baseParams.mode, // Avoid shader mode on medium performance
+        // Medium performance optimizations
+        animationQuality: 'medium',
+        renderDistance: 'medium',
+        effectsEnabled: true,
+      }
+    case 'high':
+    default:
+      return {
+        ...baseParams,
+        // High performance settings
+        animationQuality: 'high',
+        renderDistance: 'far',
+        effectsEnabled: true,
+      }
+  }
+}
+
+// Preset themes
+const presetThemes: Record<string, LiquidGlassTheme> = {
+  default: {
+    displacementScale: 70,
+    blurAmount: 0.0625,
+    saturation: 140,
+    aberrationIntensity: 2,
+    elasticity: 0.15,
+    cornerRadius: 999,
+    overLight: false,
+    mode: 'standard',
+  },
+  dark: {
+    displacementScale: 80,
+    blurAmount: 0.1,
+    saturation: 160,
+    aberrationIntensity: 2.5,
+    elasticity: 0.2,
+    cornerRadius: 999,
+    overLight: false,
+    mode: 'standard',
+  },
+  light: {
+    displacementScale: 60,
+    blurAmount: 0.05,
+    saturation: 120,
+    aberrationIntensity: 1.5,
+    elasticity: 0.1,
+    cornerRadius: 999,
+    overLight: true,
+    mode: 'standard',
+  },
+  neon: {
+    displacementScale: 90,
+    blurAmount: 0.15,
+    saturation: 200,
+    aberrationIntensity: 3,
+    elasticity: 0.25,
+    cornerRadius: 999,
+    overLight: true,
+    mode: 'shader',
+  },
+  subtle: {
+    displacementScale: 40,
+    blurAmount: 0.025,
+    saturation: 100,
+    aberrationIntensity: 1,
+    elasticity: 0.05,
+    cornerRadius: 999,
+    overLight: false,
+    mode: 'standard',
+  },
+  // Seasonal themes
+  spring: {
+    displacementScale: 65,
+    blurAmount: 0.07,
+    saturation: 150,
+    aberrationIntensity: 1.8,
+    elasticity: 0.18,
+    cornerRadius: 999,
+    overLight: true,
+    mode: 'standard',
+  },
+  summer: {
+    displacementScale: 85,
+    blurAmount: 0.12,
+    saturation: 180,
+    aberrationIntensity: 2.8,
+    elasticity: 0.22,
+    cornerRadius: 999,
+    overLight: true,
+    mode: 'standard',
+  },
+  autumn: {
+    displacementScale: 75,
+    blurAmount: 0.09,
+    saturation: 160,
+    aberrationIntensity: 2.2,
+    elasticity: 0.16,
+    cornerRadius: 999,
+    overLight: false,
+    mode: 'standard',
+  },
+  winter: {
+    displacementScale: 55,
+    blurAmount: 0.11,
+    saturation: 110,
+    aberrationIntensity: 1.6,
+    elasticity: 0.12,
+    cornerRadius: 999,
+    overLight: true,
+    mode: 'standard',
+  },
+}
+
+// Get theme based on name or custom config
+const getTheme = (theme: string | LiquidGlassTheme | undefined): LiquidGlassTheme => {
+  if (!theme) {
+    return presetThemes.default
+  }
+  
+  if (typeof theme === 'string') {
+    return presetThemes[theme] || presetThemes.default
+  }
+  
+  return theme
+}
+
+// Detect system theme
+const detectSystemTheme = (): 'light' | 'dark' => {
+  if (typeof window !== 'undefined' && window.matchMedia) {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  }
+  return 'light'
+}
+
+// Preset animations
+const presetAnimations: Record<string, LiquidGlassAnimation> = {
+  // Entrance animations
+  fadeIn: {
+    name: 'fadeIn',
+    duration: 0.5,
+    easing: 'ease-out',
+    delay: 0,
+    iterations: 1,
+    direction: 'normal',
+    fillMode: 'forwards',
+  },
+  popIn: {
+    name: 'popIn',
+    duration: 0.4,
+    easing: 'cubic-bezier(0.68, -0.55, 0.265, 1.55)',
+    delay: 0,
+    iterations: 1,
+    direction: 'normal',
+    fillMode: 'forwards',
+  },
+  slideIn: {
+    name: 'slideIn',
+    duration: 0.6,
+    easing: 'ease-out',
+    delay: 0,
+    iterations: 1,
+    direction: 'normal',
+    fillMode: 'forwards',
+  },
+  bounceIn: {
+    name: 'bounceIn',
+    duration: 0.8,
+    easing: 'cubic-bezier(0.68, -0.55, 0.265, 1.55)',
+    delay: 0,
+    iterations: 1,
+    direction: 'normal',
+    fillMode: 'forwards',
+  },
+  zoomIn: {
+    name: 'zoomIn',
+    duration: 0.5,
+    easing: 'ease-out',
+    delay: 0,
+    iterations: 1,
+    direction: 'normal',
+    fillMode: 'forwards',
+  },
+  slideInLeft: {
+    name: 'slideInLeft',
+    duration: 0.6,
+    easing: 'ease-out',
+    delay: 0,
+    iterations: 1,
+    direction: 'normal',
+    fillMode: 'forwards',
+  },
+  slideInRight: {
+    name: 'slideInRight',
+    duration: 0.6,
+    easing: 'ease-out',
+    delay: 0,
+    iterations: 1,
+    direction: 'normal',
+    fillMode: 'forwards',
+  },
+  flipIn: {
+    name: 'flipIn',
+    duration: 0.6,
+    easing: 'ease-out',
+    delay: 0,
+    iterations: 1,
+    direction: 'normal',
+    fillMode: 'forwards',
+  },
+  // Exit animations
+  fadeOut: {
+    name: 'fadeOut',
+    duration: 0.5,
+    easing: 'ease-in',
+    delay: 0,
+    iterations: 1,
+    direction: 'normal',
+    fillMode: 'forwards',
+  },
+  slideOut: {
+    name: 'slideOut',
+    duration: 0.5,
+    easing: 'ease-in',
+    delay: 0,
+    iterations: 1,
+    direction: 'normal',
+    fillMode: 'forwards',
+  },
+  // Emphasis animations
+  pulse: {
+    name: 'pulse',
+    duration: 1.5,
+    easing: 'ease-in-out',
+    delay: 0,
+    iterations: Infinity,
+    direction: 'alternate',
+    fillMode: 'both',
+  },
+  shake: {
+    name: 'shake',
+    duration: 0.5,
+    easing: 'ease-in-out',
+    delay: 0,
+    iterations: 1,
+    direction: 'normal',
+    fillMode: 'both',
+  },
+  wobble: {
+    name: 'wobble',
+    duration: 1,
+    easing: 'ease-in-out',
+    delay: 0,
+    iterations: 1,
+    direction: 'normal',
+    fillMode: 'both',
+  },
+  heartbeat: {
+    name: 'heartbeat',
+    duration: 1.3,
+    easing: 'ease-in-out',
+    delay: 0,
+    iterations: Infinity,
+    direction: 'normal',
+    fillMode: 'both',
+  },
+}
+
+// Get animation based on name or custom config
+const getAnimation = (animation: string | LiquidGlassAnimation | undefined): LiquidGlassAnimation => {
+  if (!animation) {
+    return presetAnimations.fadeIn
+  }
+  
+  if (typeof animation === 'string') {
+    return presetAnimations[animation] || presetAnimations.fadeIn
+  }
+  
+  return animation
+}
+
+// Animation performance optimizer
+class AnimationOptimizer {
+  private isLowEndDevice: boolean = false
+  private maxAnimationDuration: number = 1.0
+  private animationQuality: 'low' | 'medium' | 'high' = 'high'
+
+  constructor() {
+    this.detectDeviceCapabilities()
+    this.setAnimationQuality()
+  }
+
+  private detectDeviceCapabilities(): void {
+    // Detect low-end device
+    this.isLowEndDevice = false
+    
+    if (typeof navigator !== 'undefined') {
+      // Check memory
+      if ('deviceMemory' in navigator) {
+        this.isLowEndDevice = (navigator as any).deviceMemory < 2
+      }
+      
+      // Check CPU cores
+      if (!this.isLowEndDevice && 'hardwareConcurrency' in navigator) {
+        this.isLowEndDevice = navigator.hardwareConcurrency < 2
+      }
+    }
+  }
+
+  private setAnimationQuality(): void {
+    if (this.isLowEndDevice) {
+      this.animationQuality = 'low'
+      this.maxAnimationDuration = 0.5
+    } else {
+      this.animationQuality = 'high'
+      this.maxAnimationDuration = 1.0
+    }
+  }
+
+  // Optimize animation parameters based on device capabilities
+  optimizeAnimation(animation: LiquidGlassAnimation): LiquidGlassAnimation {
+    if (!this.isLowEndDevice) {
+      return animation
+    }
+
+    // Reduce animation duration for low-end devices
+    const optimizedDuration = Math.min(animation.duration || 0.5, this.maxAnimationDuration)
+    
+    // Simplify animation for low-end devices
+    const optimizedAnimation = {
+      ...animation,
+      duration: optimizedDuration,
+      // Reduce iterations for infinite animations
+      iterations: animation.iterations === Infinity ? 2 : animation.iterations,
+    }
+
+    return optimizedAnimation
+  }
+
+  // Get recommended animation quality
+  getAnimationQuality(): 'low' | 'medium' | 'high' {
+    return this.animationQuality
+  }
+
+  // Check if device can handle complex animations
+  canHandleComplexAnimations(): boolean {
+    return this.animationQuality === 'high'
+  }
+}
+
+// Generate CSS animation keyframes
+const generateAnimationKeyframes = (animationName: string): string => {
+  switch (animationName) {
+    case 'fadeIn':
+      return `
+        @keyframes fadeIn {
+          from {
+            opacity: 0;
+            transform: scale(0.95);
+          }
+          to {
+            opacity: 1;
+            transform: scale(1);
+          }
+        }
+      `
+    case 'popIn':
+      return `
+        @keyframes popIn {
+          0% {
+            opacity: 0;
+            transform: scale(0.8);
+          }
+          50% {
+            transform: scale(1.05);
+          }
+          100% {
+            opacity: 1;
+            transform: scale(1);
+          }
+        }
+      `
+    case 'slideIn':
+      return `
+        @keyframes slideIn {
+          from {
+            opacity: 0;
+            transform: translateY(20px) scale(0.95);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+          }
+        }
+      `
+    case 'bounceIn':
+      return `
+        @keyframes bounceIn {
+          0% {
+            opacity: 0;
+            transform: scale(0.3);
+          }
+          20% {
+            transform: scale(1.1);
+          }
+          40% {
+            transform: scale(0.9);
+          }
+          60% {
+            opacity: 1;
+            transform: scale(1.03);
+          }
+          80% {
+            transform: scale(0.97);
+          }
+          100% {
+            opacity: 1;
+            transform: scale(1);
+          }
+        }
+      `
+    case 'zoomIn':
+      return `
+        @keyframes zoomIn {
+          from {
+            opacity: 0;
+            transform: scale(0.8);
+          }
+          to {
+            opacity: 1;
+            transform: scale(1);
+          }
+        }
+      `
+    case 'slideInLeft':
+      return `
+        @keyframes slideInLeft {
+          from {
+            opacity: 0;
+            transform: translateX(-30px) scale(0.95);
+          }
+          to {
+            opacity: 1;
+            transform: translateX(0) scale(1);
+          }
+        }
+      `
+    case 'slideInRight':
+      return `
+        @keyframes slideInRight {
+          from {
+            opacity: 0;
+            transform: translateX(30px) scale(0.95);
+          }
+          to {
+            opacity: 1;
+            transform: translateX(0) scale(1);
+          }
+        }
+      `
+    case 'flipIn':
+      return `
+        @keyframes flipIn {
+          from {
+            opacity: 0;
+            transform: perspective(400px) rotateY(90deg);
+          }
+          to {
+            opacity: 1;
+            transform: perspective(400px) rotateY(0deg);
+          }
+        }
+      `
+    case 'fadeOut':
+      return `
+        @keyframes fadeOut {
+          from {
+            opacity: 1;
+            transform: scale(1);
+          }
+          to {
+            opacity: 0;
+            transform: scale(0.95);
+          }
+        }
+      `
+    case 'slideOut':
+      return `
+        @keyframes slideOut {
+          from {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+          }
+          to {
+            opacity: 0;
+            transform: translateY(20px) scale(0.95);
+          }
+        }
+      `
+    case 'pulse':
+      return `
+        @keyframes pulse {
+          from {
+            transform: scale(1);
+            opacity: 1;
+          }
+          to {
+            transform: scale(1.05);
+            opacity: 0.8;
+          }
+        }
+      `
+    case 'shake':
+      return `
+        @keyframes shake {
+          0%, 100% {
+            transform: translateX(0);
+          }
+          10%, 30%, 50%, 70%, 90% {
+            transform: translateX(-5px);
+          }
+          20%, 40%, 60%, 80% {
+            transform: translateX(5px);
+          }
+        }
+      `
+    case 'wobble':
+      return `
+        @keyframes wobble {
+          0% {
+            transform: translateX(0%);
+          }
+          15% {
+            transform: translateX(-15%) rotate(-5deg);
+          }
+          30% {
+            transform: translateX(10%) rotate(3deg);
+          }
+          45% {
+            transform: translateX(-10%) rotate(-3deg);
+          }
+          60% {
+            transform: translateX(5%) rotate(1deg);
+          }
+          75% {
+            transform: translateX(-5%) rotate(-1deg);
+          }
+          100% {
+            transform: translateX(0%);
+          }
+        }
+      `
+    case 'heartbeat':
+      return `
+        @keyframes heartbeat {
+          0% {
+            transform: scale(1);
+          }
+          14% {
+            transform: scale(1.1);
+          }
+          28% {
+            transform: scale(1);
+          }
+          42% {
+            transform: scale(1.1);
+          }
+          70% {
+            transform: scale(1);
+          }
+        }
+      `
+    default:
+      return `
+        @keyframes ${animationName} {
+          from {
+            opacity: 0;
+            transform: scale(0.95);
+          }
+          to {
+            opacity: 1;
+            transform: scale(1);
+          }
+        }
+      `
+  }
+}
+
+// Inject animation keyframes into document
+const injectAnimationKeyframes = (animationName: string): void => {
+  if (typeof window === 'undefined') return
+  
+  const styleId = `liquid-glass-animation-${animationName}`
+  if (document.getElementById(styleId)) return
+  
+  const style = document.createElement('style')
+  style.id = styleId
+  style.textContent = generateAnimationKeyframes(animationName)
+  document.head.appendChild(style)
 }
 
 export default function LiquidGlass({
@@ -279,20 +1189,413 @@ export default function LiquidGlass({
   className = "",
   padding = "24px 32px",
   overLight = false,
-  style = {},
   mode = "standard",
   onClick,
+  style = {},
+  performanceMode = 'auto',
+  performanceThreshold = 30,
+  responsive = true,
+  breakpoints = {
+    sm: 640,
+    md: 768,
+    lg: 1024,
+    xl: 1280,
+  },
+  accessible = true,
+  highContrast = false,
+  ariaLabel = 'Liquid glass container',
+  ariaRole = 'button',
+  tabIndex = 0,
+  // Theme props
+  theme = 'default',
+  themeMode = 'system',
+  // Animation props
+  animation = 'fadeIn',
+  animateOnMount = false,
+  animateOnHover = false,
+  animateOnClick = false,
+  // Particle system props
+  particles = false,
+  // Test ID
+  'data-testid': dataTestId,
 }: LiquidGlassProps) {
   const glassRef = useRef<HTMLDivElement>(null)
   const [isHovered, setIsHovered] = useState(false)
   const [isActive, setIsActive] = useState(false)
+  const [isFocused, setIsFocused] = useState(false)
+  const [isAnimating, setIsAnimating] = useState(false)
   const [glassSize, setGlassSize] = useState({ width: 270, height: 69 })
   const [internalGlobalMousePos, setInternalGlobalMousePos] = useState({ x: 0, y: 0 })
   const [internalMouseOffset, setInternalMouseOffset] = useState({ x: 0, y: 0 })
+  const [performanceLevel, setPerformanceLevel] = useState<'low' | 'medium' | 'high'>('high')
+  const [currentBreakpoint, setCurrentBreakpoint] = useState<'sm' | 'md' | 'lg' | 'xl'>('lg')
+  const [currentThemeMode, setCurrentThemeMode] = useState<'light' | 'dark'>(detectSystemTheme())
+  const performanceDetectorRef = useRef<PerformanceDetector | null>(null)
+  const resizeObserverRef = useRef<ResizeObserver | null>(null)
+  const particleSystemRef = useRef<ParticleSystem | null>(null)
+
+  // Create animation optimizer
+  const animationOptimizerRef = useRef<AnimationOptimizer | null>(null)
+  
+  // Initialize animation optimizer
+  useEffect(() => {
+    animationOptimizerRef.current = new AnimationOptimizer()
+  }, [])
+
+  // Initialize particle system
+  useEffect(() => {
+    if (glassRef.current && (particles === true || (typeof particles === 'object' && particles.enabled !== false))) {
+      const particleOptions = typeof particles === 'object' ? particles : {}
+      const finalParticleOptions = {
+        ...defaultParticleOptions,
+        ...particleOptions,
+        enabled: true
+      }
+
+      // Create particle system with performance-based optimizations
+      const particleCount = performanceLevel === 'low' ? Math.max(10, finalParticleOptions.count! / 2) : finalParticleOptions.count
+      
+      particleSystemRef.current = new ParticleSystem({
+        count: particleCount,
+        sizeRange: finalParticleOptions.sizeRange,
+        speedRange: finalParticleOptions.speedRange,
+        color: finalParticleOptions.color,
+        opacityRange: finalParticleOptions.opacityRange,
+        lifespanRange: finalParticleOptions.lifespanRange,
+        interactive: finalParticleOptions.interactive,
+        mouseForce: finalParticleOptions.mouseForce,
+        gravity: finalParticleOptions.gravity,
+        wind: finalParticleOptions.wind
+      })
+
+      particleSystemRef.current.initialize(glassRef.current)
+    }
+
+    return () => {
+      if (particleSystemRef.current) {
+        particleSystemRef.current.destroy()
+        particleSystemRef.current = null
+      }
+    }
+  }, [particles, performanceLevel])
+
+  // Update particle system when performance level changes
+  useEffect(() => {
+    if (particleSystemRef.current) {
+      const particleOptions = typeof particles === 'object' ? particles : {}
+      const finalParticleOptions = {
+        ...defaultParticleOptions,
+        ...particleOptions
+      }
+
+      const particleCount = performanceLevel === 'low' ? Math.max(10, finalParticleOptions.count! / 2) : finalParticleOptions.count
+      
+      particleSystemRef.current.updateOptions({
+        count: particleCount
+      })
+    }
+  }, [performanceLevel, particles])
+
+
+
+  // Get animation configuration and optimize it
+  const animationConfig = useMemo(() => {
+    const baseAnimation = getAnimation(animation)
+    
+    // Optimize animation based on device capabilities
+    if (animationOptimizerRef.current) {
+      return animationOptimizerRef.current.optimizeAnimation(baseAnimation)
+    }
+    
+    return baseAnimation
+  }, [animation])
+
+  // Inject animation keyframes
+  useEffect(() => {
+    if (animationConfig.name) {
+      injectAnimationKeyframes(animationConfig.name)
+    }
+  }, [animationConfig.name])
+
+  // Handle mount animation
+  useEffect(() => {
+    if (animateOnMount && animationConfig.name) {
+      setIsAnimating(true)
+      
+      // Reset animation after it completes
+      const animationDuration = (animationConfig.duration || 0.5) * 1000
+      const animationDelay = (animationConfig.delay || 0) * 1000
+      
+      const timer = setTimeout(() => {
+        setIsAnimating(false)
+      }, animationDuration + animationDelay)
+
+      return () => {
+        clearTimeout(timer)
+      }
+    }
+  }, [animateOnMount, animationConfig])
+
+  // Handle hover animation
+  const handleMouseEnterWithAnimation = useCallback(() => {
+    setIsHovered(true)
+    if (animateOnHover && animationConfig.name) {
+      setIsAnimating(true)
+      
+      // Reset animation after it completes
+      const animationDuration = (animationConfig.duration || 0.5) * 1000
+      setTimeout(() => {
+        setIsAnimating(false)
+      }, animationDuration)
+    }
+  }, [animateOnHover, animationConfig])
+
+  // Handle click animation
+  const handleClickWithAnimation = useCallback(() => {
+    if (animateOnClick && animationConfig.name) {
+      setIsAnimating(true)
+      
+      // Reset animation after it completes
+      const animationDuration = (animationConfig.duration || 0.5) * 1000
+      setTimeout(() => {
+        setIsAnimating(false)
+      }, animationDuration)
+    }
+    onClick?.()
+  }, [animateOnClick, animationConfig, onClick])
+
+  // Generate animation style
+  const getAnimationStyle = useCallback(() => {
+    if (!isAnimating || !animationConfig.name) {
+      return {}
+    }
+
+    return {
+      animation: `${animationConfig.name} ${animationConfig.duration}s ${animationConfig.easing} ${animationConfig.delay}s ${animationConfig.iterations} ${animationConfig.direction} ${animationConfig.fillMode}`,
+    }
+  }, [isAnimating, animationConfig])
+
+  // Merge animation style with base style
+  const animationStyle = getAnimationStyle()
+
+  // Handle theme mode changes
+  useEffect(() => {
+    if (themeMode === 'system') {
+      const handleSystemThemeChange = () => {
+        setCurrentThemeMode(detectSystemTheme())
+      }
+
+      // Listen for system theme changes
+      if (typeof window !== 'undefined' && window.matchMedia) {
+        const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
+        mediaQuery.addEventListener('change', handleSystemThemeChange)
+
+        return () => {
+          mediaQuery.removeEventListener('change', handleSystemThemeChange)
+        }
+      } else {
+        // Fallback for test environments or SSR
+        setCurrentThemeMode('light')
+      }
+    } else {
+      setCurrentThemeMode(themeMode)
+    }
+  }, [themeMode])
+
+  // Theme change animation state
+  const [isThemeChanging, setIsThemeChanging] = useState(false)
+
+  // Get theme configuration with animation support
+  const themeConfig = useMemo(() => {
+    // Set theme changing state when theme changes
+    setIsThemeChanging(true)
+    
+    // Reset theme changing state after animation duration
+    setTimeout(() => {
+      setIsThemeChanging(false)
+    }, 500) // Match animation duration
+    
+    return getTheme(theme)
+  }, [theme])
+
+  // Update particle system when theme changes
+  useEffect(() => {
+    if (particleSystemRef.current && themeConfig.particles && particles === undefined) {
+      const particleOptions = themeConfig.particles
+      const finalParticleOptions = {
+        ...defaultParticleOptions,
+        ...particleOptions
+      }
+
+      const particleCount = performanceLevel === 'low' ? Math.max(10, finalParticleOptions.count! / 2) : finalParticleOptions.count
+      
+      particleSystemRef.current.updateOptions({
+        count: particleCount,
+        sizeRange: finalParticleOptions.sizeRange,
+        speedRange: finalParticleOptions.speedRange,
+        color: finalParticleOptions.color,
+        opacityRange: finalParticleOptions.opacityRange,
+        lifespanRange: finalParticleOptions.lifespanRange,
+        interactive: finalParticleOptions.interactive,
+        mouseForce: finalParticleOptions.mouseForce,
+        gravity: finalParticleOptions.gravity,
+        wind: finalParticleOptions.wind
+      })
+    }
+  }, [themeConfig.particles, performanceLevel, particles])
+
+  // Merge theme config with explicit props (explicit props take precedence)
+  const mergedConfig = {
+    displacementScale: displacementScale || themeConfig.displacementScale,
+    blurAmount: blurAmount || themeConfig.blurAmount,
+    saturation: saturation || themeConfig.saturation,
+    aberrationIntensity: aberrationIntensity || themeConfig.aberrationIntensity,
+    elasticity: elasticity || themeConfig.elasticity,
+    cornerRadius: cornerRadius || themeConfig.cornerRadius,
+    overLight: overLight !== undefined ? overLight : themeConfig.overLight,
+    mode: mode || themeConfig.mode,
+    particles: particles !== undefined ? particles : themeConfig.particles,
+  }
+
+  // Get theme transition animation style
+  const themeTransitionStyle = useMemo(() => {
+    if (isThemeChanging) {
+      return {
+        transition: 'all 0.5s cubic-bezier(0.4, 0, 0.2, 1)',
+        opacity: '0.8',
+      }
+    }
+    return {
+      transition: 'all 0.5s cubic-bezier(0.4, 0, 0.2, 1)',
+      opacity: '1',
+    }
+  }, [isThemeChanging])
 
   // Use external mouse position if provided, otherwise use internal
   const globalMousePos = externalGlobalMousePos || internalGlobalMousePos
   const mouseOffset = externalMouseOffset || internalMouseOffset
+
+  // Detect current breakpoint based on window width
+  const detectBreakpoint = useCallback(() => {
+    const width = window.innerWidth
+    if (width < (breakpoints.sm || 640)) {
+      return 'sm'
+    } else if (width < (breakpoints.md || 768)) {
+      return 'md'
+    } else if (width < (breakpoints.lg || 1024)) {
+      return 'lg'
+    } else {
+      return 'xl'
+    }
+  }, [breakpoints])
+
+  // Initialize and run performance detector
+  useEffect(() => {
+    if (performanceMode === 'auto') {
+      // Create enhanced performance detector with device capability detection
+      const detector = new PerformanceDetector()
+      performanceDetectorRef.current = detector
+      
+      // Get initial device info and set initial performance level
+      const deviceInfo = detector.getDeviceInfo()
+      const initialLevel = detector.getPerformanceLevel()
+      setPerformanceLevel(initialLevel)
+      
+      // Start FPS monitoring for dynamic adjustments
+      detector.start()
+
+      // Check performance every 2 seconds for dynamic adjustments
+      const intervalId = setInterval(() => {
+        const level = detector.getPerformanceLevel()
+        setPerformanceLevel(level)
+      }, 2000)
+
+      return () => {
+        detector.stop()
+        clearInterval(intervalId)
+      }
+    } else {
+      // Set performance level based on manual mode
+      setPerformanceLevel(
+        performanceMode === 'low' ? 'low' :
+        performanceMode === 'medium' ? 'medium' : 'high'
+      )
+    }
+  }, [performanceMode])
+
+  // Handle responsive layout with ResizeObserver
+  useEffect(() => {
+    if (!responsive) return
+
+    // Update breakpoint on window resize
+    const handleResize = () => {
+      setCurrentBreakpoint(detectBreakpoint())
+    }
+
+    // Initialize ResizeObserver for container size changes
+    if (glassRef.current) {
+      const updateGlassSize = () => {
+        if (glassRef.current) {
+          const rect = glassRef.current.getBoundingClientRect()
+          // Only update if size has changed significantly to avoid infinite loops
+          if (Math.abs(rect.width - glassSize.width) > 1 || Math.abs(rect.height - glassSize.height) > 1) {
+            setGlassSize({ width: rect.width, height: rect.height })
+          }
+        }
+      }
+
+      // Create ResizeObserver with debounce if available
+      let resizeTimeout: NodeJS.Timeout
+      
+      if (typeof ResizeObserver !== 'undefined' && glassRef.current) {
+        resizeObserverRef.current = new ResizeObserver(() => {
+          clearTimeout(resizeTimeout)
+          resizeTimeout = setTimeout(updateGlassSize, 100) // 100ms debounce
+        })
+
+        resizeObserverRef.current.observe(glassRef.current)
+      }
+
+      // Initial update
+      updateGlassSize()
+    }
+
+    // Initial breakpoint detection
+    handleResize()
+
+    // Listen for window resize
+    window.addEventListener('resize', handleResize)
+
+    return () => {
+      window.removeEventListener('resize', handleResize)
+      if (typeof ResizeObserver !== 'undefined' && resizeObserverRef.current && glassRef.current) {
+        resizeObserverRef.current.unobserve(glassRef.current)
+      }
+    }
+  }, [responsive, detectBreakpoint])
+
+  // Get performance-adjusted parameters
+  const baseParams = {
+    displacementScale: mergedConfig.displacementScale,
+    blurAmount: mergedConfig.blurAmount,
+    aberrationIntensity: mergedConfig.aberrationIntensity,
+    elasticity: mergedConfig.elasticity,
+    mode: mergedConfig.mode,
+  }
+
+  // Get recommended settings using enhanced performance detector
+  const adjustedParams = useMemo(() => {
+    if (performanceMode === 'auto' && performanceDetectorRef.current) {
+      // Use enhanced recommended settings that consider both device capabilities and current FPS
+      return performanceDetectorRef.current.getRecommendedSettings(baseParams)
+    } else {
+      // Use traditional performance level-based adjustment
+      return getPerformanceAdjustedParams(performanceLevel, baseParams)
+    }
+  }, [performanceMode, performanceLevel, baseParams])
+
+  // Use merged overLight value
+  const finalOverLight = mergedConfig.overLight
 
   // Internal mouse tracking
   const handleMouseMove = useCallback(
@@ -317,6 +1620,51 @@ export default function LiquidGlass({
       })
     },
     [mouseContainer],
+  )
+
+  // Keyboard event handlers for accessibility
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if (!accessible) return
+
+      // Activate on Enter or Space
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault()
+        setIsActive(true)
+        onClick?.()
+      }
+    },
+    [accessible, onClick],
+  )
+
+  const handleKeyUp = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if (!accessible) return
+
+      if (e.key === 'Enter' || e.key === ' ') {
+        setIsActive(false)
+      }
+    },
+    [accessible],
+  )
+
+  // Focus event handlers
+  const handleFocus = useCallback(
+    (e: React.FocusEvent<HTMLDivElement>) => {
+      if (accessible) {
+        setIsFocused(true)
+      }
+    },
+    [accessible],
+  )
+
+  const handleBlur = useCallback(
+    (e: React.FocusEvent<HTMLDivElement>) => {
+      if (accessible) {
+        setIsFocused(false)
+      }
+    },
+    [accessible],
   )
 
   // Set up mouse tracking if no external mouse position is provided
@@ -379,7 +1727,7 @@ export default function LiquidGlass({
     const normalizedY = deltaY / centerDistance
 
     // Calculate stretch factors with fade-in
-    const stretchIntensity = Math.min(centerDistance / 300, 1) * elasticity * fadeInFactor
+    const stretchIntensity = Math.min(centerDistance / 300, 1) * adjustedParams.elasticity * fadeInFactor
 
     // X-axis scaling: stretch horizontally when moving left/right, compress when moving up/down
     const scaleX = 1 + Math.abs(normalizedX) * stretchIntensity * 0.3 - Math.abs(normalizedY) * stretchIntensity * 0.15
@@ -388,7 +1736,7 @@ export default function LiquidGlass({
     const scaleY = 1 + Math.abs(normalizedY) * stretchIntensity * 0.3 - Math.abs(normalizedX) * stretchIntensity * 0.15
 
     return `scaleX(${Math.max(0.8, scaleX)}) scaleY(${Math.max(0.8, scaleY)})`
-  }, [globalMousePos, elasticity, glassSize])
+  }, [globalMousePos, adjustedParams.elasticity, glassSize])
 
   // Helper function to calculate fade-in factor based on distance from element edges
   const calculateFadeInFactor = useCallback(() => {
@@ -422,31 +1770,34 @@ export default function LiquidGlass({
     const pillCenterY = rect.top + rect.height / 2
 
     return {
-      x: (globalMousePos.x - pillCenterX) * elasticity * 0.1 * fadeInFactor,
-      y: (globalMousePos.y - pillCenterY) * elasticity * 0.1 * fadeInFactor,
+      x: (globalMousePos.x - pillCenterX) * adjustedParams.elasticity * 0.1 * fadeInFactor,
+      y: (globalMousePos.y - pillCenterY) * adjustedParams.elasticity * 0.1 * fadeInFactor,
     }
-  }, [globalMousePos, elasticity, calculateFadeInFactor])
+  }, [globalMousePos, adjustedParams.elasticity, calculateFadeInFactor])
 
-  // Update glass size whenever component mounts or window resizes
+  // Legacy window resize listener (only for non-responsive mode)
   useEffect(() => {
-    const updateGlassSize = () => {
-      if (glassRef.current) {
-        const rect = glassRef.current.getBoundingClientRect()
-        setGlassSize({ width: rect.width, height: rect.height })
+    if (!responsive) {
+      const updateGlassSize = () => {
+        if (glassRef.current) {
+          const rect = glassRef.current.getBoundingClientRect()
+          setGlassSize({ width: rect.width, height: rect.height })
+        }
       }
-    }
 
-    updateGlassSize()
-    window.addEventListener("resize", updateGlassSize)
-    return () => window.removeEventListener("resize", updateGlassSize)
-  }, [])
+      updateGlassSize()
+      window.addEventListener("resize", updateGlassSize)
+      return () => window.removeEventListener("resize", updateGlassSize)
+    }
+  }, [responsive])
 
   const transformStyle = `translate(calc(-50% + ${calculateElasticTranslation().x}px), calc(-50% + ${calculateElasticTranslation().y}px)) ${isActive && Boolean(onClick) ? "scale(0.96)" : calculateDirectionalScale()}`
 
   const baseStyle = {
-    ...style,
+    ...(style || {}),
     transform: transformStyle,
-    transition: "all ease-out 0.2s",
+    ...themeTransitionStyle,
+    ...animationStyle,
   }
 
   const positionStyles = {
@@ -486,21 +1837,33 @@ export default function LiquidGlass({
         className={className}
         style={baseStyle}
         cornerRadius={cornerRadius}
-        displacementScale={overLight ? displacementScale * 0.5 : displacementScale}
-        blurAmount={blurAmount}
+        displacementScale={finalOverLight ? adjustedParams.displacementScale * 0.5 : adjustedParams.displacementScale}
+        blurAmount={adjustedParams.blurAmount}
         saturation={saturation}
-        aberrationIntensity={aberrationIntensity}
+        aberrationIntensity={adjustedParams.aberrationIntensity}
         glassSize={glassSize}
         padding={padding}
         mouseOffset={mouseOffset}
-        onMouseEnter={() => setIsHovered(true)}
+        onMouseEnter={handleMouseEnterWithAnimation}
         onMouseLeave={() => setIsHovered(false)}
         onMouseDown={() => setIsActive(true)}
         onMouseUp={() => setIsActive(false)}
         active={isActive}
-        overLight={overLight}
-        onClick={onClick}
-        mode={mode}
+        overLight={finalOverLight}
+        onClick={handleClickWithAnimation}
+        mode={adjustedParams.mode}
+        // Accessibility props
+        accessible={accessible}
+        highContrast={highContrast}
+        ariaLabel={ariaLabel}
+        ariaRole={ariaRole}
+        tabIndex={tabIndex}
+        onKeyDown={handleKeyDown}
+        onKeyUp={handleKeyUp}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
+        // Pass through data-testid for testing
+        data-testid={dataTestId}
       >
         {children}
       </GlassContainer>

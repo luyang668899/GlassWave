@@ -30,8 +30,17 @@ export default function Home() {
   const [logoutMode, setLogoutMode] = useState<"standard" | "polar" | "prominent" | "shader">("standard")
 
   // Shared state
-  const [activeTab, setActiveTab] = useState<"userInfo" | "logOut">("userInfo")
+  const [activeTab, setActiveTab] = useState<"userInfo" | "logOut" | "features">("userInfo")
   const containerRef = useRef<HTMLDivElement>(null)
+
+  // Features tab state
+  const [selectedTheme, setSelectedTheme] = useState<string>('default')
+  const [selectedAnimation, setSelectedAnimation] = useState<string>('fadeIn')
+  const [performanceMode, setPerformanceMode] = useState<'auto' | 'low' | 'medium' | 'high'>('auto')
+  const [accessible, setAccessible] = useState<boolean>(true)
+  const [animateOnMount, setAnimateOnMount] = useState<boolean>(true)
+  const [animateOnHover, setAnimateOnHover] = useState<boolean>(true)
+  const [animateOnClick, setAnimateOnClick] = useState<boolean>(true)
 
   const [scroll, setScroll] = useState(0)
 
@@ -144,6 +153,55 @@ export default function Home() {
             </h3>
           </LiquidGlass>
         )}
+
+        {activeTab === "features" && (
+          <LiquidGlass
+            theme={selectedTheme}
+            animation={selectedAnimation}
+            performanceMode={performanceMode}
+            accessible={accessible}
+            animateOnMount={animateOnMount}
+            animateOnHover={animateOnHover}
+            animateOnClick={animateOnClick}
+            mouseContainer={containerRef}
+            overLight={scrollingOverBrightSection}
+            style={{
+              position: "fixed",
+              top: "25%",
+              left: "40%",
+            }}
+          >
+            <div className="w-72 text-shadow-lg">
+              <h3 className="text-xl font-semibold mb-4">Core Features Demo</h3>
+              <div className="space-y-3">
+                <div className="p-4 bg-white/10 backdrop-blur rounded-lg">
+                  <div className="font-medium mb-2">Current Settings:</div>
+                  <div className="space-y-1 text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-white/80">Theme:</span>
+                      <span>{selectedTheme.charAt(0).toUpperCase() + selectedTheme.slice(1)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-white/80">Animation:</span>
+                      <span>{selectedAnimation.charAt(0).toUpperCase() + selectedAnimation.slice(1)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-white/80">Performance:</span>
+                      <span>{performanceMode.charAt(0).toUpperCase() + performanceMode.slice(1)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-white/80">Accessibility:</span>
+                      <span>{accessible ? "Enabled" : "Disabled"}</span>
+                    </div>
+                  </div>
+                </div>
+                <button className="w-full py-2 px-4 bg-blue-500/30 hover:bg-blue-500/50 rounded-lg transition-colors">
+                  Click Me
+                </button>
+              </div>
+            </div>
+          </LiquidGlass>
+        )}
       </div>
 
       {/* Right Panel - Control Panel */}
@@ -161,7 +219,7 @@ export default function Home() {
         </div>
 
         {/* Tab Switcher */}
-        <div className="flex mb-6 bg-white/5 rounded-lg p-1">
+        <div className="flex mb-6 bg-white/5 rounded-lg p-1 flex-wrap">
           <button
             onClick={() => setActiveTab("userInfo")}
             className={`flex-1 px-4 py-2 text-sm font-medium rounded-md transition-all ${activeTab === "userInfo" ? "bg-blue-500 text-white shadow-lg" : "text-white/70 hover:text-white hover:bg-white/10"}`}
@@ -173,6 +231,12 @@ export default function Home() {
             className={`flex-1 px-4 py-2 text-sm font-medium rounded-md transition-all ${activeTab === "logOut" ? "bg-blue-500 text-white shadow-lg" : "text-white/70 hover:text-white hover:bg-white/10"}`}
           >
             Log Out Button
+          </button>
+          <button
+            onClick={() => setActiveTab("features")}
+            className={`flex-1 px-4 py-2 text-sm font-medium rounded-md transition-all ${activeTab === "features" ? "bg-blue-500 text-white shadow-lg" : "text-white/70 hover:text-white hover:bg-white/10"}`}
+          >
+            Core Features
           </button>
         </div>
 
@@ -437,6 +501,196 @@ export default function Home() {
                   </label>
                 </div>
                 <p className="text-xs text-white/50 mt-2">Makes the glass darker for better visibility on light backgrounds</p>
+              </div>
+            </>
+          )}
+
+          {activeTab === "features" && (
+            <>
+              <div>
+                <span className="block text-sm font-semibold text-white/90 mb-3">Theme System</span>
+                <div className="space-y-2">
+                  <select
+                    value={selectedTheme}
+                    onChange={(e) => setSelectedTheme(e.target.value)}
+                    className="w-full bg-white/10 border border-white/20 rounded-md px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="default">Default</option>
+                    <option value="dark">Dark</option>
+                    <option value="light">Light</option>
+                    <option value="neon">Neon</option>
+                    <option value="subtle">Subtle</option>
+                    <option value="spring">Spring</option>
+                    <option value="summer">Summer</option>
+                    <option value="autumn">Autumn</option>
+                    <option value="winter">Winter</option>
+                  </select>
+                </div>
+                <p className="text-xs text-white/50 mt-2">Preset themes with different visual styles</p>
+              </div>
+
+              <div>
+                <span className="block text-sm font-semibold text-white/90 mb-3">Animation Effects</span>
+                <div className="space-y-2">
+                  <select
+                    value={selectedAnimation}
+                    onChange={(e) => setSelectedAnimation(e.target.value)}
+                    className="w-full bg-white/10 border border-white/20 rounded-md px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="fadeIn">Fade In</option>
+                    <option value="popIn">Pop In</option>
+                    <option value="slideIn">Slide In</option>
+                    <option value="bounceIn">Bounce In</option>
+                    <option value="zoomIn">Zoom In</option>
+                    <option value="pulse">Pulse</option>
+                    <option value="shake">Shake</option>
+                    <option value="heartbeat">Heartbeat</option>
+                  </select>
+                </div>
+                <div className="space-y-2 mt-3">
+                  <div className="flex items-center space-x-3">
+                    <input
+                      type="checkbox"
+                      id="animateOnMount"
+                      checked={animateOnMount}
+                      onChange={(e) => setAnimateOnMount(e.target.checked)}
+                      className="w-5 h-5 accent-blue-500"
+                    />
+                    <label htmlFor="animateOnMount" className="text-sm text-white/90">
+                      Animate on Mount
+                    </label>
+                  </div>
+                  <div className="flex items-center space-x-3">
+                    <input
+                      type="checkbox"
+                      id="animateOnHover"
+                      checked={animateOnHover}
+                      onChange={(e) => setAnimateOnHover(e.target.checked)}
+                      className="w-5 h-5 accent-blue-500"
+                    />
+                    <label htmlFor="animateOnHover" className="text-sm text-white/90">
+                      Animate on Hover
+                    </label>
+                  </div>
+                  <div className="flex items-center space-x-3">
+                    <input
+                      type="checkbox"
+                      id="animateOnClick"
+                      checked={animateOnClick}
+                      onChange={(e) => setAnimateOnClick(e.target.checked)}
+                      className="w-5 h-5 accent-blue-500"
+                    />
+                    <label htmlFor="animateOnClick" className="text-sm text-white/90">
+                      Animate on Click
+                    </label>
+                  </div>
+                </div>
+                <p className="text-xs text-white/50 mt-2">CSS animations for different interactions</p>
+              </div>
+
+              <div>
+                <span className="block text-sm font-semibold text-white/90 mb-3">Performance Mode</span>
+                <div className="space-y-2">
+                  <div className="flex items-center space-x-3">
+                    <input
+                      type="radio"
+                      id="performanceAuto"
+                      name="performanceMode"
+                      value="auto"
+                      checked={performanceMode === "auto"}
+                      onChange={(e) => setPerformanceMode(e.target.value as 'auto' | 'low' | 'medium' | 'high')}
+                      className="w-4 h-4 accent-blue-500"
+                    />
+                    <label htmlFor="performanceAuto" className="text-sm text-white/90">
+                      Auto (Recommended)
+                    </label>
+                  </div>
+                  <div className="flex items-center space-x-3">
+                    <input
+                      type="radio"
+                      id="performanceLow"
+                      name="performanceMode"
+                      value="low"
+                      checked={performanceMode === "low"}
+                      onChange={(e) => setPerformanceMode(e.target.value as 'auto' | 'low' | 'medium' | 'high')}
+                      className="w-4 h-4 accent-blue-500"
+                    />
+                    <label htmlFor="performanceLow" className="text-sm text-white/90">
+                      Low (Best for old devices)
+                    </label>
+                  </div>
+                  <div className="flex items-center space-x-3">
+                    <input
+                      type="radio"
+                      id="performanceMedium"
+                      name="performanceMode"
+                      value="medium"
+                      checked={performanceMode === "medium"}
+                      onChange={(e) => setPerformanceMode(e.target.value as 'auto' | 'low' | 'medium' | 'high')}
+                      className="w-4 h-4 accent-blue-500"
+                    />
+                    <label htmlFor="performanceMedium" className="text-sm text-white/90">
+                      Medium (Balanced)
+                    </label>
+                  </div>
+                  <div className="flex items-center space-x-3">
+                    <input
+                      type="radio"
+                      id="performanceHigh"
+                      name="performanceMode"
+                      value="high"
+                      checked={performanceMode === "high"}
+                      onChange={(e) => setPerformanceMode(e.target.value as 'auto' | 'low' | 'medium' | 'high')}
+                      className="w-4 h-4 accent-blue-500"
+                    />
+                    <label htmlFor="performanceHigh" className="text-sm text-white/90">
+                      High (Best for modern devices)
+                    </label>
+                  </div>
+                </div>
+                <p className="text-xs text-white/50 mt-2">Adjusts visual effects based on device performance</p>
+              </div>
+
+              <div>
+                <span className="block text-sm font-semibold text-white/90 mb-3">Accessibility</span>
+                <div className="flex items-center space-x-3">
+                  <input
+                    type="checkbox"
+                    id="accessible"
+                    checked={accessible}
+                    onChange={(e) => setAccessible(e.target.checked)}
+                    className="w-5 h-5 accent-blue-500"
+                  />
+                  <label htmlFor="accessible" className="text-sm text-white/90">
+                    Enable Accessibility Features
+                  </label>
+                </div>
+                <p className="text-xs text-white/50 mt-2">Keyboard navigation, ARIA attributes, and high contrast support</p>
+              </div>
+
+              <div>
+                <span className="block text-sm font-semibold text-white/90 mb-3">Browser Compatibility</span>
+                <div className="bg-white/5 rounded-md p-4">
+                  <div className="space-y-2">
+                    <div className="flex justify-between items-center">
+                      <span className="text-sm text-white/80">Chrome</span>
+                      <span className="text-sm font-medium text-green-400">Full Support</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-sm text-white/80">Safari</span>
+                      <span className="text-sm font-medium text-yellow-400">Medium Support</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-sm text-white/80">Firefox</span>
+                      <span className="text-sm font-medium text-yellow-400">Medium Support</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-sm text-white/80">Old Browsers</span>
+                      <span className="text-sm font-medium text-orange-400">Basic Support</span>
+                    </div>
+                  </div>
+                </div>
+                <p className="text-xs text-white/50 mt-2">Automatic graceful degradation for unsupported browsers</p>
               </div>
             </>
           )}

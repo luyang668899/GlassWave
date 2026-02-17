@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Liquid Glass Particle System Preview</title>
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 40px;
+    }
+    h1 {
+      color: white;
+      text-align: center;
+      text-shadow: 0 2px 4px rgba(0,0,0,0.3);
+    }
+    .preview-container {
+      display: flex;
+      flex-direction: column;
+      gap: 30px;
+      max-width: 800px;
+      padding: 20px;
+    }
+    .example {
+      text-align: center;
+    }
+    .example h2 {
+      color: white;
+      margin-bottom: 15px;
+      font-size: 18px;
+    }
+    .example p {
+      color: rgba(255,255,255,0.8);
+      margin-top: 10px;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Liquid Glass Particle System Preview</h1>
+  <div class="preview-container">
+    <!-- Example 1: Basic Particle System -->
+    <div class="example">
+      <h2>1. Basic Particle System</h2>
+      <div id="example1"></div>
+      <p>Simple particle system with default settings</p>
+    </div>
+
+    <!-- Example 2: Custom Particle Configuration -->
+    <div class="example">
+      <h2>2. Custom Particle Configuration</h2>
+      <div id="example2"></div>
+      <p>Green particles with custom size, speed, and color</p>
+    </div>
+
+    <!-- Example 3: Interactive Particle System -->
+    <div class="example">
+      <h2>3. Interactive Particle System</h2>
+      <div id="example3"></div>
+      <p>Particles react to mouse movement with increased force</p>
+    </div>
+
+    <!-- Example 4: Performance-optimized Particle System -->
+    <div class="example">
+      <h2>4. Performance-optimized Particle System</h2>
+      <div id="example4"></div>
+      <p>Particles automatically adjust based on device performance</p>
+    </div>
+  </div>
+
+  <script type="text/babel">
+    // Import Liquid Glass component (this would normally be done via npm)
+    // For preview purposes, we'll use a simplified version
+    const { useState, useEffect, useRef, useCallback } = React;
+
+    // Simplified Particle System for preview
+    class ParticleSystem {
+      constructor(container, options = {}) {
+        this.container = container;
+        this.options = {
+          count: options.count || 30,
+          sizeRange: options.sizeRange || [1, 2],
+          speedRange: options.speedRange || [0.3, 1.5],
+          color: options.color || '#ffffff',
+          opacityRange: options.opacityRange || [0.1, 0.6],
+          lifespanRange: options.lifespanRange || [1000, 2000],
+          interactive: options.interactive !== false,
+          mouseForce: options.mouseForce || 0.15,
+          gravity: options.gravity || 0,
+          wind: options.wind || { x: 0, y: 0 }
+        };
+        
+        this.canvas = document.createElement('canvas');
+        this.canvas.style.position = 'absolute';
+        this.canvas.style.top = '0';
+        this.canvas.style.left = '0';
+        this.canvas.style.width = '100%';
+        this.canvas.style.height = '100%';
+        this.canvas.style.pointerEvents = 'none';
+        this.canvas.style.zIndex = '1';
+        
+        container.appendChild(this.canvas);
+        this.ctx = this.canvas.getContext('2d');
+        this.particles = [];
+        this.mousePos = null;
+        this.isRunning = false;
+        
+        this.resizeCanvas();
+        this.initializeParticles();
+        this.addEventListeners();
+        this.start();
+      }
+
+      resizeCanvas() {
+        const rect = this.container.getBoundingClientRect();
+        this.canvas.width = rect.width;
+        this.canvas.height = rect.height;
+      }
+
+      randomInRange([min, max]) {
+        return Math.random() * (max - min) + min;
+      }
+
+      createParticle() {
+        return {
+          x: Math.random() * this.canvas.width,
+          y: Math.random() * this.canvas.height,
+          size: this.randomInRange(this.options.sizeRange),
+          speedX: (Math.random() - 0.5) * this.randomInRange(this.options.speedRange),
+          speedY: (Math.random() - 0.5) * this.randomInRange(this.options.speedRange),
+          opacity: this.randomInRange(this.options.opacityRange),
+          color: this.options.color,
+          lifespan: this.randomInRange(this.options.lifespanRange),
+          maxLifespan: this.randomInRange(this.options.lifespanRange)
+        };
+      }
+
+      initializeParticles() {
+        this.particles = [];
+        for (let i = 0; i < this.options.count; i++) {
+          this.particles.push(this.createParticle());
+        }
+      }
+
+      addEventListeners() {
+        if (this.options.interactive) {
+          this.container.addEventListener('mousemove', (e) => {
+            const rect = this.container.getBoundingClientRect();
+            this.mousePos = {
+              x: e.clientX - rect.left,
+              y: e.clientY - rect.top
+            };
+          });
+
+          this.container.addEventListener('mouseleave', () => {
+            this.mousePos = null;
+          });
+        }
+
+        window.addEventListener('resize', () => this.resizeCanvas());
+      }
+
+      updateParticles(deltaTime) {
+        for (let i = 0; i < this.particles.length; i++) {
+          const particle = this.particles[i];
+          
+          particle.lifespan -= deltaTime;
+          if (particle.lifespan <= 0) {
+            this.particles[i] = this.createParticle();
+            continue;
+          }
+
+          if (this.mousePos && this.options.interactive) {
+            const dx = particle.x - this.mousePos.x;
+            const dy = particle.y - this.mousePos.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            
+            if (distance < 100) {
+              const force = (100 - distance) * this.options.mouseForce / 100;
+              const angle = Math.atan2(dy, dx);
+              particle.speedX += Math.cos(angle) * force;
+              particle.speedY += Math.sin(angle) * force;
+            }
+          }
+
+          particle.speedY += this.options.gravity;
+          particle.speedX += this.options.wind.x;
+          particle.speedY += this.options.wind.y;
+
+          particle.x += particle.speedX;
+          particle.y += particle.speedY;
+
+          particle.speedX *= 0.98;
+          particle.speedY *= 0.98;
+
+          if (particle.x < 0 || particle.x > this.canvas.width) {
+            particle.speedX *= -0.8;
+            particle.x = Math.max(0, Math.min(this.canvas.width, particle.x));
+          }
+
+          if (particle.y < 0 || particle.y > this.canvas.height) {
+            particle.speedY *= -0.8;
+            particle.y = Math.max(0, Math.min(this.canvas.height, particle.y));
+          }
+
+          particle.opacity = this.randomInRange(this.options.opacityRange) * (particle.lifespan / particle.maxLifespan);
+        }
+      }
+
+      renderParticles() {
+        this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+        
+        for (const particle of this.particles) {
+          this.ctx.beginPath();
+          this.ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+          this.ctx.fillStyle = `${particle.color}${Math.floor(particle.opacity * 255).toString(16).padStart(2, '0')}`;
+          this.ctx.fill();
+          this.ctx.closePath();
+        }
+      }
+
+      animate(lastTime = 0) {
+        if (!this.isRunning) return;
+        
+        const currentTime = performance.now();
+        const deltaTime = currentTime - lastTime;
+        
+        this.updateParticles(deltaTime);
+        this.renderParticles();
+        
+        requestAnimationFrame(() => this.animate(currentTime));
+      }
+
+      start() {
+        if (!this.isRunning) {
+          this.isRunning = true;
+          this.animate();
+        }
+      }
+
+      stop() {
+        this.isRunning = false;
+      }
+
+      destroy() {
+        this.stop();
+        if (this.canvas && this.canvas.parentNode) {
+          this.canvas.parentNode.removeChild(this.canvas);
+        }
+      }
+    }
+
+    // Simplified Liquid Glass Component
+    function LiquidGlass({ children, particles, style = {}, ...props }) {
+      const containerRef = useRef(null);
+      const particleSystemRef = useRef(null);
+
+      useEffect(() => {
+        if (containerRef.current && particles) {
+          const particleOptions = typeof particles === 'object' ? particles : {};
+          particleSystemRef.current = new ParticleSystem(containerRef.current, particleOptions);
+        }
+
+        return () => {
+          if (particleSystemRef.current) {
+            particleSystemRef.current.destroy();
+          }
+        };
+      }, [particles]);
+
+      return (
+        <div
+          ref={containerRef}
+          style={{
+            position: 'relative',
+            background: 'rgba(255, 255, 255, 0.1)',
+            backdropFilter: 'blur(10px)',
+            borderRadius: '999px',
+            padding: '24px 32px',
+            display: 'inline-block',
+            color: 'white',
+            fontSize: '18px',
+            fontWeight: '500',
+            boxShadow: '0 8px 32px rgba(0, 0, 0, 0.2)',
+            ...style
+          }}
+          {...props}
+        >
+          {children}
+        </div>
+      );
+    }
+
+    // Render examples
+    function renderExamples() {
+      // Example 1: Basic Particle System
+      ReactDOM.render(
+        <LiquidGlass particles>
+          Basic Particles
+        </LiquidGlass>,
+        document.getElementById('example1')
+      );
+
+      // Example 2: Custom Particle Configuration
+      ReactDOM.render(
+        <LiquidGlass
+          particles={{
+            count: 50,
+            sizeRange: [1, 3],
+            speedRange: [0.5, 2],
+            color: '#00ff88',
+            opacityRange: [0.2, 0.8],
+            lifespanRange: [1000, 3000],
+            interactive: true,
+            mouseForce: 0.2,
+            gravity: 0,
+            wind: { x: 0, y: 0 }
+          }}
+        >
+          Custom Particles
+        </LiquidGlass>,
+        document.getElementById('example2')
+      );
+
+      // Example 3: Interactive Particle System
+      ReactDOM.render(
+        <LiquidGlass
+          particles={{
+            count: 40,
+            sizeRange: [1, 2],
+            speedRange: [0.3, 1.5],
+            color: '#ff66cc',
+            opacityRange: [0.3, 0.9],
+            lifespanRange: [1500, 4000],
+            interactive: true,
+            mouseForce: 0.3,
+            gravity: 0,
+            wind: { x: 0, y: 0 }
+          }}
+        >
+          Hover Me
+        </LiquidGlass>,
+        document.getElementById('example3')
+      );
+
+      // Example 4: Performance-optimized Particle System
+      ReactDOM.render(
+        <LiquidGlass
+          particles={{
+            count: 60,
+            sizeRange: [1, 2],
+            speedRange: [0.2, 1],
+            color: '#66aaff',
+            opacityRange: [0.2, 0.7],
+            lifespanRange: [2000, 5000],
+            interactive: true,
+            mouseForce: 0.1,
+            gravity: 0,
+            wind: { x: 0, y: 0 }
+          }}
+        >
+          Performance Optimized
+        </LiquidGlass>,
+        document.getElementById('example4')
+      );
+    }
+
+    // Render examples when DOM is ready
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', renderExamples);
+    } else {
+      renderExamples();
+    }
+  </script>
+</body>
+</html>
